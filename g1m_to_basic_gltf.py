@@ -495,11 +495,6 @@ def G1M2glTF(g1m_name, overwrite = False, keep_color = preserve_vertex_color_as_
     return(True)
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
@@ -515,9 +510,16 @@ if __name__ == "__main__":
             color_option = args.remove_color
         else:
             color_option = args.keep_color
-        if os.path.exists(args.g1m_filename) and args.g1m_filename[-4:].lower() == '.g1m':
-            G1M2glTF(args.g1m_filename[:-4], overwrite = args.overwrite, keep_color = color_option, write_glb = args.textformat)
+        target_abs = os.path.abspath(args.g1m_filename)
+        if os.path.exists(target_abs) and target_abs[-4:].lower() == '.g1m':
+            os.chdir(os.path.dirname(target_abs))
+            G1M2glTF(os.path.basename(target_abs)[:-4], overwrite = args.overwrite, keep_color = color_option, write_glb = args.textformat)
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         # When run without command line arguments, it will attempt to obtain data from all models
         current_dir_g1m_files = glob.glob('*.g1m')
         models = []

@@ -50,21 +50,22 @@ def process_fmts (mesh_folder):
     return
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
-
     # If argument given, attempt to import into file in argument
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
         parser.add_argument('mesh_folder', help="Name of folder to fix fmt files (required).")
         args = parser.parse_args()
-        if os.path.exists(args.mesh_folder) and os.path.isdir(args.mesh_folder):
-            process_fmts(args.mesh_folder)
+        folder_abs = os.path.abspath(args.mesh_folder.rstrip('/\\'))
+        if os.path.isdir(folder_abs):
+            os.chdir(os.path.dirname(folder_abs))
+            process_fmts(os.path.basename(folder_abs))
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         g1m_files = glob.glob('*.g1m')
         g1m_files = [x for x in g1m_files if os.path.isdir(x[:-4])]
         for i in range(len(g1m_files)):

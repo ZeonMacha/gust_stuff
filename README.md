@@ -107,12 +107,12 @@ Overwrite existing files without prompting.
 ### g1a_export_animation.py
 Double click the python script to run and it will attempt to convert a G1A animation into glTF (in .glb format).  The glb files can be directly imported into Blender, but Bone Dir must be set to "Blender (best for re-importing)" upon import or the skeleton will be altered irreversibly, preventing the animation from being linked to a model.  (The model should also use the same Bone Dir setting.)  This tool supports translation, rotation and scale animation channels and dumps any channels that are not on the skeleton.  *You can examine all the data including the unsupported channels in json format using the --dumpanidata command.*
 
-*NOTE:* A compatible skeleton file must be in the folder, either in the form of a dumped skeleton (`skel_data.json`).  Use `g1m_export_meshes.py` on a compatible model to obtain the `skel_data.json` file.  The script will only export animation channels targeted to the skeletal nodes as the NUNO bones do not have a bind pose.  You can still use the --dumpanidata command without a skeleton to obtain all animation data in JSON format.
+*NOTE:* A compatible skeleton file must be in the folder (either `skel_data.json` alongside the `.g1a`, specified with `-s/--skel`, or automatically discovered in sibling `*_MODEL/*_default/skel_data.json`).  Use `g1m_export_meshes.py` on a compatible model to obtain the `skel_data.json` file.  The script will only export animation channels targeted to the skeletal nodes as the NUNO bones do not have a bind pose.  You can still use the `--dumpanidata` command without a skeleton to obtain all animation data in JSON format.  Facial morph-weight animations (`anim_type == 0x0410`, opcode `401`) are automatically delegated to `g1a_facial_tool.py` to export `.facial.json`.
 
 It will search the current folder for G1A files and convert them all, unless you use command line options.
 
 **Command line arguments:**
-`g1a_export_animation.py [-h] [-o] [-t] [-d] g1a_filename`
+`g1a_export_animation.py [-h] [-o] [-t] [-d] [-s SKEL] g1a_filename`
 
 `-h, --help`
 Shows help message.
@@ -125,6 +125,21 @@ Output .gltf/.bin format instead of .glb format.
 
 `-d, --dumpanidata`
 Dump all animation data (including unused channels and unknown channel types) into a .json file.
+
+`-s, --skel`
+Optional path to `skel_data.json`.
+
+### g1h_tool.py
+Unpacks and repacks Gust `.g1h` (`G1H_0020` / `_H1G`) facial morph target containers (PS3 big-endian and PC little-endian).  When paired with the exported base `.g1m` mesh folder (`<stem>/<mesh_id>.{fmt,ib,vb}` from `g1m_export_meshes.py`), unpacking writes Blender/3DMigoto-compatible `.fmt/.ib/.vb` shape meshes in `<stem>_g1h/meshes/` plus a combined `<stem>_morphs.glb` with glTF morph targets.  Passing `<stem>_g1h` back to `g1h_tool.py` rebuilds `<stem>.g1h` with any sculpt edits from `meshes/*.vb0` or `meshes/*.vb` converted back into morph deltas and bounding boxes.
+
+**Command line arguments:**
+`g1h_tool.py [-h] [-o OUTPUT] [--no-glb] [target]`
+
+### g1a_facial_tool.py
+Unpacks and repacks Gust `.g1a` facial morph-weight animation files (`anim_type == 0x0410`, opcode `401` 1D cubic Hermite splines).  Passing a `.g1a` exports `<stem>.facial.json` with target IDs and spline segments; passing a `.facial.json` rebuilds a bit-exact binary `.g1a`.
+
+**Command line arguments:**
+`g1a_facial_tool.py [-h] [-o OUTPUT] [target]`
 
 ### yumia_g1m_remove_excess_blendindices.py
 Some games, such as Atelier Yumia, have meshes with more BLENDINDICES than BLENDWEIGHT semantics.  Double click the python script and it will search the current folder for all .g1m files with exported folders, and alter all the .fmt files to hide the excess BLENDINDICES semantics from Blender.  When the extra semantics are hidden, the meshes cannot be imported back to G1M - use yumia_g1m_restore_original_fmts.py to restore the original .fmt files.

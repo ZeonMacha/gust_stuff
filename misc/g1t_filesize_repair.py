@@ -91,20 +91,22 @@ def process_g1t (g1t_filename, overwrite_backup = False):
             return False
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
         parser.add_argument('-o', '--overwrite_backup', help="Overwrite existing backup", action="store_true")
         parser.add_argument('g1t_filename', help="Name of g1t file to repair offsets (required).")
         args = parser.parse_args()
-        if os.path.exists(args.g1t_filename) and args.g1t_filename[-4:].lower() == '.g1t':
-            process_g1t(args.g1t_filename, overwrite_backup = args.overwrite_backup)
+        target_abs = os.path.abspath(args.g1t_filename)
+        if os.path.exists(target_abs) and target_abs[-4:].lower() == '.g1t':
+            os.chdir(os.path.dirname(target_abs))
+            process_g1t(os.path.basename(target_abs), overwrite_backup = args.overwrite_backup)
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         # When run without command line arguments, it will attempt to obtain data from all models
         g1t_files = [os.path.basename(x) for x in glob.glob('*.g1t')]
         for g1t_filename in g1t_files:

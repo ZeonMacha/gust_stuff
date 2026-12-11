@@ -772,21 +772,22 @@ def process_g1m(g1m_name):
             f.write(new_g1m_data)
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
-
     # If argument given, attempt to import into file in argument
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
         parser.add_argument('g1m_filename', help="Name of g1m file to import into (required).")
         args = parser.parse_args()
-        if os.path.exists(args.g1m_filename) and args.g1m_filename[-4:].lower() == '.g1m' and os.path.isdir(args.g1m_filename[:-4]):
-            process_g1m(args.g1m_filename[:-4])
+        target_abs = os.path.abspath(args.g1m_filename)
+        if os.path.exists(target_abs) and target_abs[-4:].lower() == '.g1m' and os.path.isdir(target_abs[:-4]):
+            os.chdir(os.path.dirname(target_abs))
+            process_g1m(os.path.basename(target_abs)[:-4])
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         g1m_files = glob.glob('*.g1m')
         g1m_files = [x for x in g1m_files if os.path.isdir(x[:-4])]
         for i in range(len(g1m_files)):

@@ -34,21 +34,22 @@ def unpack_g1m_container (g1m_file):
     return
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
-
     # If argument given, attempt to import into file in argument
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
         parser.add_argument('g1m_container', help="Name of g1m container to unpack (required).")
         args = parser.parse_args()
-        if os.path.exists(args.g1m_container):
-            unpack_g1m_container(args.g1m_container)
+        target_abs = os.path.abspath(args.g1m_container)
+        if os.path.exists(target_abs):
+            os.chdir(os.path.dirname(target_abs))
+            unpack_g1m_container(os.path.basename(target_abs))
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         g1m_files = glob.glob('*.g1m')
         for i in range(len(g1m_files)):
             unpack_g1m_container(g1m_files[i])

@@ -107,7 +107,7 @@ def read_g1a_file(bonemap, f, e):
     assert len(bone_toc) == bone_count
     ani_data = []
     for bone in bone_toc:
-        if not bone in bonemap:
+        if bonemap is not None and not bone in bonemap:
             continue
         f.seek(bone_toc[bone])
         opcode, = struct.unpack(e+"I", f.read(4))
@@ -134,7 +134,7 @@ def read_g1a_file(bonemap, f, e):
                 for k in range(kf_counts[j]):
                     kf_output_data.append(struct.unpack(e+"4f", f.read(16)))
                 channel_values.append(kf_output_data)
-        bone_id = bonemap[bone]
+        bone_id = bone if bonemap is None else bonemap[bone]
         for j in range(len(trs_channels)):
             if trs_offset[j] >= 0:
                 inputs, outputs = resample_ani_curve (trs_offset[j], trs_len[j], channel_times, channel_values, file["anim_len"])
@@ -225,7 +225,7 @@ def read_g2a_file(bonemap, skel_data, f, e):
     kf_data_offset = timing_sec_start + timing_sec_size
     ani_data = []
     for bone in bone_toc:
-        if not bone in bonemap:
+        if bonemap is not None and not bone in bonemap:
             continue
         f.seek(bone_toc[bone]['offset'])
         entries = []
@@ -249,7 +249,7 @@ def read_g2a_file(bonemap, skel_data, f, e):
                     vectors /= numpy.linalg.norm(vectors, axis=1, keepdims=True)
                 if path == 'translation' and False: # There is a missing flag somewhere for this, need to find via ghidra
                     vectors = vectors + numpy.asarray(skel_data['boneList'][bonemap[bone]]['pos_xyz'], dtype=numpy.float32)
-                ani_data.append({'bone_id': bonemap[bone], 'path': path, 'inputs': times.tolist(), 'outputs': vectors.tolist()})
+                ani_data.append({'bone_id': bone if bonemap is None else bonemap[bone], 'path': path, 'inputs': times.tolist(), 'outputs': vectors.tolist()})
     return(ani_data)
 
 def read_g1a_animation(g1a_file, skel_data, bonemap):
@@ -352,44 +352,103 @@ def write_animation_glTF(g1a_file, ani_data, skel_data, write_glb = True):
         with open(g1a_file[:-4]+'.gltf', 'wb') as f:
             f.write(json.dumps(gltf_data, indent=4).encode("utf-8"))
 
-def process_g1a (g1a_file, overwrite = False, write_glb = True, dump_raw_animation_data = False):
-    if os.path.exists ('skel_data.json'):
-        skel_data = json.loads(open('skel_data.json','rb').read())
+def find_skel_data (g1a_file, skel_path = None):
+    if skel_path and os.path.exists(skel_path):
+        return skel_path
+    g1a_dir = os.path.dirname(os.path.abspath(g1a_file))
+    candidates = [
+        os.path.join(g1a_dir, 'skel_data.json'),
+        'skel_data.json',
+    ]
+    parent_dir = os.path.dirname(g1a_dir)
+    if os.path.isdir(parent_dir):
+        for name in sorted(os.listdir(parent_dir)):
+            if name.endswith('_MODEL'):
+                candidates.append(os.path.join(parent_dir, name, name + '_default', 'skel_data.json'))
+        candidates.extend(sorted(glob.glob(os.path.join(parent_dir, '*_MODEL', '*', 'skel_data.json'))))
+    for cand in candidates:
+        if os.path.exists(cand):
+            return cand
+    return None
+
+def _is_facial_morph_g1a (g1a_file):
+    with open(g1a_file, 'rb') as f:
+        hdr = f.read(14)
+    if len(hdr) < 14:
+        return False
+    if hdr[:4] == b'G1A_':
+        return struct.unpack('>H', hdr[12:14])[0] == 0x0410
+    if hdr[:4] == b'_A1G':
+        return struct.unpack('<H', hdr[12:14])[0] == 0x0410
+    return False
+
+def process_g1a (g1a_file, overwrite = False, write_glb = True, dump_raw_animation_data = False, skel_path = None):
+    if _is_facial_morph_g1a(g1a_file):
+        script_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, 'frozen', False) else __file__))
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        import g1a_facial_tool
+        out_json = g1a_facial_tool.unpack_facial_g1a(g1a_file, overwrite = overwrite)
+        if out_json:
+            print("Exported facial morph animation {0} -> {1}".format(g1a_file, os.path.basename(out_json)))
+        else:
+            print("Skipped existing facial morph animation JSON for {0}".format(g1a_file))
+        return
+    resolved_skel = find_skel_data(g1a_file, skel_path)
+    if resolved_skel is not None:
+        skel_data = json.loads(open(resolved_skel, 'rb').read())
+        bonemap = {skel_data['boneToBoneID'][x]:int(x) for x in skel_data['boneToBoneID']}
+    elif dump_raw_animation_data:
+        skel_data = None
+        bonemap = None
     else:
-        input("Skeleton data missing! Press Enter to quit.")
-        raise FileNotFoundError
-    bonemap = {skel_data['boneToBoneID'][x]:int(x) for x in skel_data['boneToBoneID']}
+        if sys.stdin and sys.stdin.isatty():
+            input("Skeleton data missing! Press Enter to quit.")
+        raise FileNotFoundError("Skeleton data missing for {0}".format(g1a_file))
     print("Processing {0}...".format(g1a_file))
     ani_data = read_g1a_animation(g1a_file, skel_data, bonemap)
     if ani_data is None:
         return
+    if skel_data is None:
+        json_out = g1a_file[:-4] + '.json'
+        if os.path.exists(json_out) and (overwrite == False):
+            if sys.stdin and sys.stdin.isatty():
+                if str(input(json_out + " exists! Overwrite? (y/N) ")).lower()[0:1] == 'y':
+                    overwrite = True
+        if (overwrite == True) or not os.path.exists(json_out):
+            open(json_out, 'wb').write(json.dumps(ani_data, indent=4).encode())
+        return
     if (os.path.exists(g1a_file[:-4] + '.gltf') or os.path.exists(g1a_file[:-4] + '.glb')) and (overwrite == False):
-        if str(input(g1a_file[:-4] + ".glb/.gltf exists! Overwrite? (y/N) ")).lower()[0:1] == 'y':
-            overwrite = True
+        if sys.stdin and sys.stdin.isatty():
+            if str(input(g1a_file[:-4] + ".glb/.gltf exists! Overwrite? (y/N) ")).lower()[0:1] == 'y':
+                overwrite = True
     if (overwrite == True) or not (os.path.exists(g1a_file[:-4] + '.gltf') or os.path.exists(g1a_file[:-4] + '.glb')):
         write_animation_glTF(g1a_file, ani_data, skel_data, write_glb)
         if dump_raw_animation_data == True:
             open(g1a_file[:-4]+'.json','wb').write(json.dumps(ani_data, indent=4).encode())
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
-
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
         parser.add_argument('-o', '--overwrite', help="Overwrite existing files", action="store_true")
         parser.add_argument('-t', '--textformat', help="Write gltf instead of glb", action="store_false")
         parser.add_argument('-d', '--dumpanidata', help="Write raw animation data to json", action="store_true")
+        parser.add_argument('-s', '--skel', help="Path to skel_data.json (optional)", default=None)
         parser.add_argument('g1a_filename', help="Name of g1a file to build glTF (required).")
         args = parser.parse_args()
-        if os.path.exists(args.g1a_filename) and args.g1a_filename[-4:].lower() in ['.g1a', '.g2a']:
-            process_g1a(args.g1a_filename, overwrite = args.overwrite, write_glb = args.textformat,
-                dump_raw_animation_data = args.dumpanidata)
+        g1a_abs = os.path.abspath(args.g1a_filename)
+        skel_abs = os.path.abspath(args.skel) if args.skel else None
+        if os.path.exists(g1a_abs) and g1a_abs[-4:].lower() in ['.g1a', '.g2a']:
+            os.chdir(os.path.dirname(g1a_abs))
+            process_g1a(os.path.basename(g1a_abs), overwrite = args.overwrite, write_glb = args.textformat,
+                dump_raw_animation_data = args.dumpanidata, skel_path = skel_abs)
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         # When run without command line arguments, it will attempt to obtain data from all animations
         g1a_files = glob.glob('*.g1a') + glob.glob('*.g2a')
         for g1a_file in g1a_files:

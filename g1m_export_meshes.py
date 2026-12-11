@@ -1542,11 +1542,6 @@ def parseG1M(g1m_name, overwrite = False, write_buffers = True, cull_vertices = 
     return(True)
 
 if __name__ == "__main__":
-    # Set current directory
-    if getattr(sys, 'frozen', False):
-        os.chdir(os.path.dirname(sys.executable))
-    else:
-        os.chdir(os.path.abspath(os.path.dirname(__file__)))
     if len(sys.argv) > 1:
         import argparse
         parser = argparse.ArgumentParser()
@@ -1565,11 +1560,18 @@ if __name__ == "__main__":
             transform_cloth = args.skip_transform
         else:
             transform_cloth = args.transform
-        if os.path.exists(args.g1m_filename) and args.g1m_filename[-4:].lower() == '.g1m':
-            parseG1M(args.g1m_filename[:-4], overwrite = args.overwrite,\
+        target_abs = os.path.abspath(args.g1m_filename)
+        if os.path.exists(target_abs) and target_abs[-4:].lower() == '.g1m':
+            os.chdir(os.path.dirname(target_abs))
+            parseG1M(os.path.basename(target_abs)[:-4], overwrite = args.overwrite,\
                 write_buffers = args.no_buffers, cull_vertices = args.full_vertices,\
                 transform_cloth = transform_cloth, write_empty_buffers = args.write_empty_buffers)
     else:
+        # Set current directory
+        if getattr(sys, 'frozen', False):
+            os.chdir(os.path.dirname(sys.executable))
+        else:
+            os.chdir(os.path.abspath(os.path.dirname(__file__)))
         # When run without command line arguments, it will attempt to obtain data from all models
         current_dir_g1m_files = glob.glob('*.g1m')
         models = []
